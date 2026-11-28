@@ -1,31 +1,18 @@
-name: Build LiteGameOS ISO
-
-on:
-  push:
-    branches: [ main, master ]
-  workflow_dispatch:
-
-jobs:
-  build:
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout do repositorio
-        uses: actions/checkout@v4
-
       - name: Preparar ambiente Arch, varredura e gerar ISO
         run: |
+          set -ex
           mkdir -p out
           docker run --privileged --rm \
             -v "${{ github.workspace }}:/work" \
             archlinux:latest \
-            bash -c "
+            /bin/bash -c '
               set -ex
-              sed -i '/\[multilib\]/,/Include/s/^#//' /etc/pacman.conf
+              sed -i "/\[multilib\]/,/Include/s/^#//" /etc/pacman.conf
               pacman -Sy --noconfirm archlinux-keyring
               pacman -Syu --noconfirm archiso
 
               cp -r /usr/share/archiso/configs/releng /tmp/custom-iso
-              sed -i '/\[multilib\]/,/Include/s/^#//' /tmp/custom-iso/pacman.conf
+              sed -i "/\[multilib\]/,/Include/s/^#//" /tmp/custom-iso/pacman.conf
 
               if [ -f /work/profile/packages.x86_64 ]; then
                 cp /work/profile/packages.x86_64 /tmp/custom-iso/packages.x86_64
@@ -39,49 +26,34 @@ jobs:
                 cp -rf /work/profile/airootfs/. /tmp/custom-iso/airootfs/
               fi
 
-              echo '=== VARREDURA DE ARQUIVOS E COMPLETUDE DO PERFIL ==='
               mkdir -p /tmp/custom-iso/airootfs/etc/systemd \
                        /tmp/custom-iso/airootfs/usr/local/bin
 
-              # Garante pacotes minimos essenciais caso packages.x86_64 esteja incompleto
-              for pkg in base linux linux-firmware networkmanager xorg-server xorg-xinit openbox xterm mesa gamemode wine falkon zram-generator; do
-                grep -qx \"\$pkg\" /tmp/custom-iso/packages.x86_64 2>/dev/null || echo \"\$pkg\" >> /tmp/custom-iso/packages.x86_64
+              for pkg in base linux linux-firmware networkmanager xorg-server xorg-xinit openbox xterm mesa gamemode wine falkon zram-generator onboard; do
+                grep -qx "$pkg" /tmp/custom-iso/packages.x86_64 2>/dev/null || echo "$pkg" >> /tmp/custom-iso/packages.x86_64
               done
 
-              # Garante configuracao ZRAM se ausente
               if [ ! -f /tmp/custom-iso/airootfs/etc/systemd/zram-generator.conf ]; then
-                cat <<'EOF' > /tmp/custom-iso/airootfs/etc/systemd/zram-generator.conf
-[zram0]
-zram-size = ram
-compression-algorithm = zstd
-swap-priority = 100
-EOF
+                printf "[zram0]\nzram-size = ram\ncompression-algorithm = zstd\nswap-priority = 100\n" > /tmp/custom-iso/airootfs/etc/systemd/zram-generator.conf
               fi
 
-              # Garante game-booster se ausente
               if [ ! -f /tmp/custom-iso/airootfs/usr/local/bin/game-booster ]; then
-                cat <<'EOF' > /tmp/custom-iso/airootfs/usr/local/bin/game-booster
+                cat << "EOF" > /tmp/custom-iso/airootfs/usr/local/bin/game-booster
 #!/bin/bash
-[ \$# -eq 0 ] && exit 1
+if [ "$#" -eq 0 ]; then
+  exit 1
+fi
 pkill -9 falkon pcmanfm mpv 2>/dev/null || true
 sync
-echo 3 | sudo tee /proc/sys/vm/drop_caches >/dev/null 2>/dev/null || true
-WINEDEBUG=-all WINE_LARGE_ADDRESS_AWARE=1 gamemoderun \"\$@\"
+echo 3 | sudo tee /proc/sys/vm/drop_caches >/dev/null 2>&1 || true
+WINEDEBUG=-all WINE_LARGE_ADDRESS_AWARE=1 gamemoderun "$@"
 EOF
               fi
 
-              # Garante permissao de execucao em todos os scripts em /usr/local/bin
               chmod -R 755 /tmp/custom-iso/airootfs/usr/local/bin
-
               ls -la /tmp/custom-iso/airootfs/usr/local/bin
+
               mkdir -p /tmp/work /work/out
               mkarchiso -v -w /tmp/work -o /work/out /tmp/custom-iso
               ls -lh /work/out/*.iso
-            "
-
-      - name: Publicar ISO para download
-        uses: actions/upload-artifact@v4
-        with:
-          name: LiteGameOS-x86_64
-          path: out/*.iso
-          if-no-files-found: error
+            '
