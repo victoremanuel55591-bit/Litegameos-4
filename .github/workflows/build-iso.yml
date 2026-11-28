@@ -1,0 +1,40 @@
+name: Build LiteGameOS ISO
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout do repositorio
+        uses: actions/checkout@v4
+
+      - name: Preparar ambiente Arch (multilib) e gerar ISO
+        run: |
+          mkdir -p out
+          docker run --privileged --rm \
+            -v "${{ github.workspace }}:/work" \
+            archlinux:latest \
+            bash -c "
+              set -ex
+              sed -i '/\[multilib\]/,/Include/s/^#//' /etc/pacman.conf
+              pacman -Sy --noconfirm archlinux-keyring
+              pacman -Syu --noconfirm archiso
+              cp -r /usr/share/archiso/configs/releng /tmp/custom-iso
+              sed -i '/\[multilib\]/,/Include/s/^#//' /tmp/custom-iso/pacman.conf
+              [ -f /work/profile/packages.x86_64 ] && cp /work/profile/packages.x86_64 /tmp/custom-iso/packages.x86_64
+              [ -f /work/profile/profiledef.sh ] && cp /work/profile/profiledef.sh /tmp/custom-iso/profiledef.sh
+              if [ -d /work/profile/airootfs ]; then
+                cp -rf /work/profile/airootfs/. /tmp/custom-iso/airootfs/
+              fi
+              mkarchiso -v -w /tmp/work -o /work/out /tmp/custom-iso
+            "
+
+      - name: Publicar ISO para download
+        uses: actions/upload-artifact@v4
+        with:
+          name: LiteGameOS-x86_64
+          path: out/*.iso
