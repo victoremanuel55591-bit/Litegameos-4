@@ -1,0 +1,28 @@
+#!/bin/bash
+set -e
+
+if [ $# -eq 0 ]; then
+  echo "Uso: game-booster <comando-do-jogo>"
+  exit 1
+fi
+
+echo "[GameBooster] Encerrando apps pesados em segundo plano..."
+pkill -9 falkon 2>/dev/null || true
+pkill -9 pcmanfm 2>/dev/null || true
+pkill -9 mpv 2>/dev/null || true
+wineserver -k 2>/dev/null || true
+
+echo "[GameBooster] Limpando cache de RAM e compactando ZRAM..."
+sync
+echo 3 | sudo tee /proc/sys/vm/drop_caches > /dev/null
+echo 1 | sudo tee /proc/sys/vm/compact_memory > /dev/null 2>/dev/null || true
+
+echo "[GameBooster] Iniciando jogo em modo foco (CPU/GPU/IO no maximo)..."
+WINEDEBUG=-all WINE_LARGE_ADDRESS_AWARE=1 \
+  ionice -c 1 -n 0 \
+  nice -n -10 \
+  gamemoderun "$@"
+
+echo "[GameBooster] Jogo encerrado. Restaurando estado normal..."
+sync
+echo 1 | sudo tee /proc/sys/vm/drop_caches > /dev/null
