@@ -49,25 +49,23 @@ jobs:
           done
 
           if [ ! -f /tmp/custom-iso/airootfs/etc/systemd/zram-generator.conf ]; then
-            cat << 'EOF' > /tmp/custom-iso/airootfs/etc/systemd/zram-generator.conf
-[zram0]
-zram-size = ram
-compression-algorithm = zstd
-swap-priority = 100
-EOF
+            printf '%s\n' \
+              '[zram0]' \
+              'zram-size = ram' \
+              'compression-algorithm = zstd' \
+              'swap-priority = 100' \
+              > /tmp/custom-iso/airootfs/etc/systemd/zram-generator.conf
           fi
 
           if [ ! -f /tmp/custom-iso/airootfs/usr/local/bin/game-booster ]; then
-            cat << 'EOF' > /tmp/custom-iso/airootfs/usr/local/bin/game-booster
-#!/bin/bash
-if [ "$#" -eq 0 ]; then
-  exit 1
-fi
-pkill -9 falkon pcmanfm mpv 2>/dev/null || true
-sync
-echo 3 | sudo tee /proc/sys/vm/drop_caches >/dev/null 2>&1 || true
-WINEDEBUG=-all WINE_LARGE_ADDRESS_AWARE=1 gamemoderun "$@"
-EOF
+            printf '%s\n' \
+              '#!/bin/bash' \
+              '[ $# -eq 0 ] && exit 1' \
+              'pkill -9 falkon pcmanfm mpv 2>/dev/null || true' \
+              'sync' \
+              'echo 3 | sudo tee /proc/sys/vm/drop_caches >/dev/null 2>&1 || true' \
+              'WINEDEBUG=-all WINE_LARGE_ADDRESS_AWARE=1 gamemoderun "$@"' \
+              > /tmp/custom-iso/airootfs/usr/local/bin/game-booster
           fi
 
           chmod -R 755 /tmp/custom-iso/airootfs/usr/local/bin
